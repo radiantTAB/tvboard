@@ -91,6 +91,63 @@ async function stooq(sym) {
   return { price, prevClose: prev, change, changePct: change !== null ? (change / prev) * 100 : null, spark: [], time: new Date().toISOString(), currency: 'USD', source: 'stooq' };
 }
 
+// Symbol spellings on the fallback sources. Unknown symbols fall through to the plain
+// ticker on CNBC (works for ordinary stocks) and are skipped on TradingView.
+const ALT = {
+  '^GSPC': { cnbc: '.SPX',  tv: 'SP:SPX' },
+  '^DJI':  { cnbc: '.DJI',  tv: 'DJ:DJI' },
+  '^IXIC': { cnbc: '.IXIC', tv: 'NASDAQ:IXIC' },
+  '^RUT':  { cnbc: '.RUT',  tv: 'TVC:RUT' },
+  '^VIX':  { cnbc: '.VIX',  tv: 'CBOE:VIX' },
+  '^TNX':  { cnbc: 'US10Y', tv: 'TVC:US10Y' },
+  'GC=F':  { cnbc: '@GC.1', tv: 'COMEX:GC1!' },
+  'CL=F':  { cnbc: '@CL.1', tv: 'NYMEX:CL1!' }
+};
+const num = v => { const n = parseFloat(String(v ?? '').replace(/[,%+\s]/g, '')); return isFinite(n) ? n : null; };
+
+// CNBC's quote service: one call for every symbol, no key.
+let cnbcCache = null;
+async function cnbc(symbol) {
+  if (!cnbcCache) {
+    const list = symbols.map(s => (ALT[s.symbol] && ALT[s.symbol].cnbc) || s.symbol);
+    const url = 'https://quote.cnbc.com/quote-html-webservice/restQuote/symbolType/symbol?symbols=' + encodeURIComponent(list.join('|')) + '&requestMethod=itv&noform=1&partnerId=2&fund=1&exthrs=1&output=json';
+    const j = await getJson(url);
+    const arr = (j.FormattedQuoteResult && j.FormattedQuoteResult.FormattedQuote) || [];
+    cnbcCache = {};
+    for (const q of arr) cnbcCache[q.symbol] = q;
+  }
+  const key = (ALT[symbol] && ALT[symbol].cnbc) || symbol;
+  const q = cnbcCache[key];
+  if (!q) throw new Error('cnbc: not in response');
+  const price = num(q.last), change = num(q.change), pct = num(q.change_pct);
+  if (price === null) throw new Error('cnbc: no price');
+  const prev = num(q.previous_day_closing) ?? (change !== null ? price - change : null);
+  return { price, prevClose: prev, change, changePct: pct ?? (change !== null && prev ? change / prev * 100 : null), spark: [], time: new Date().toISOString(), currency: 'USD', source: 'cnbc' };
+}
+
+// TradingView's public scanner: one POST for every symbol, no key.
+let tvCache = null;
+async function tradingview(symbol) {
+  const tvSym = ALT[symbol] && ALT[symbol].tv;
+  if (!tvSym) throw new Error('tradingview: no symbol mapping');
+  if (!tvCache) {
+    const tickers = symbols.map(s => ALT[s.symbol] && ALT[s.symbol].tv).filter(Boolean);
+    const r = await fetch('https://scanner.tradingview.com/global/scan', {
+      method: 'POST', headers: { 'User-Agent': UA, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ symbols: { tickers, query: { types: [] } }, columns: ['close', 'change', 'change_abs'] })
+    });
+    if (!r.ok) throw new Error(`tradingview HTTP ${r.status}`);
+    const j = await r.json();
+    tvCache = {};
+    for (const row of j.data || []) tvCache[row.s] = row.d;
+  }
+  const d = tvCache[tvSym];
+  if (!d) throw new Error('tradingview: not in response');
+  const [price, pct, change] = d;
+  if (typeof price !== 'number') throw new Error('tradingview: no price');
+  return { price, prevClose: typeof change === 'number' ? price - change : null, change: change ?? null, changePct: pct ?? null, spark: [], time: new Date().toISOString(), currency: 'USD', source: 'tradingview' };
+}
+
 async function bitcoin() {
   const j = await getJson('https://api.coingecko.com/api/v3/coins/bitcoin/market_chart?vs_currency=usd&days=1');
   const pts = (j.prices || []).map(p => p[1]);
@@ -111,8 +168,10 @@ const quotes = {};
 let ok = 0, failed = 0;
 for (const { symbol, label, stooq: stooqSym } of symbols) {
   let q = null, errs = [];
-  try { q = await yahoo(symbol); } catch (e) { errs.push('yahoo ' + e.message); }
-  if (!q) { try { q = await stooq(stooqSym); } catch (e) { errs.push(e.message); } }
+  const sources = [['yahoo', () => yahoo(symbol)], ['cnbc', () => cnbc(symbol)], ['tradingview', () => tradingview(symbol)], ['stooq', () => stooq(stooqSym)]];
+  for (const [name, fn] of sources) {
+    try { q = await fn(); break; } catch (e) { errs.push(name + ': ' + e.message); }
+  }
   if (q) {
     quotes[symbol] = { symbol, label, ...q };
     ok++; console.log(`OK   ${symbol.padEnd(6)} ${label.padEnd(14)} ${q.price} (${q.changePct?.toFixed(2)}%) via ${q.source}${errs.length ? ' [' + errs.join('; ') + ']' : ''}`);
@@ -120,7 +179,7 @@ for (const { symbol, label, stooq: stooqSym } of symbols) {
     failed++; console.log(`FAIL ${symbol.padEnd(6)} ${label.padEnd(14)} ${errs.join('; ')}`);
     if (prev[symbol]) { quotes[symbol] = { ...prev[symbol], label, stale: true }; console.log(`     kept previous value from ${prev[symbol].time}`); }
   }
-  await sleep(1200); // be polite to the sources
+  await sleep(600); // be polite to the sources
 }
 try {
   quotes.BTC = { symbol: 'BTC', label: 'Bitcoin', ...(await bitcoin()) };
