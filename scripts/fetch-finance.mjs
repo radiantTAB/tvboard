@@ -165,12 +165,17 @@ async function previous() {
 const symbols = readSymbols();
 const prev = await previous();
 const quotes = {};
-let ok = 0, failed = 0;
+let ok = 0, failed = 0, yahooBlocked = false;
 for (const { symbol, label, stooq: stooqSym } of symbols) {
   let q = null, errs = [];
   const sources = [['yahoo', () => yahoo(symbol)], ['cnbc', () => cnbc(symbol)], ['tradingview', () => tradingview(symbol)], ['stooq', () => stooq(stooqSym)]];
   for (const [name, fn] of sources) {
-    try { q = await fn(); break; } catch (e) { errs.push(name + ': ' + e.message); }
+    if (name === 'yahoo' && yahooBlocked) { errs.push('yahoo: skipped (rate limited earlier)'); continue; }
+    try { q = await fn(); break; }
+    catch (e) {
+      errs.push(name + ': ' + e.message);
+      if (name === 'yahoo' && /429/.test(e.message)) yahooBlocked = true;
+    }
   }
   if (q) {
     quotes[symbol] = { symbol, label, ...q };
