@@ -53,6 +53,7 @@ The JSON box under "Advanced" does the same by hand.
 - Scores refresh on the chosen interval, weather every 10 minutes, and the page reloads itself every 12 hours.
   It also refreshes immediately when the tab becomes visible again.
 - `index.html?demo=1` renders sample data so you can check the layout without network access.
+- `check.html` fetches every feed from the current browser and shows OK / FAIL per source.
 
 ## Hosting
 

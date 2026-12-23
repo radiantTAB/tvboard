@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Board — Feed check</title>
+<link rel="stylesheet" href="css/settings.css">
+<style>
+  .res { display: grid; gap: 10px; }
+  .r { display: grid; grid-template-columns: 90px 1fr; gap: 12px; align-items: start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+  .r .st { font-weight: 800; }
+  .r.ok .st { color: var(--good); } .r.fail .st { color: var(--live); } .r.wait .st { color: var(--muted); }
+  .r .d { color: var(--muted); font-size: 14px; word-break: break-all; }
+  .r .d b { color: var(--text); }
+</style>
+</head>
+<body class="settings">
+<header class="s-head"><h1>TV Board <span>Feed check</span></h1>
+  <div class="s-actions"><button id="again" class="btn" type="button">Run again</button><a class="btn primary" href="index.html">Open board</a></div></header>
+<main class="s-main">
+  <section class="card">
+    <p class="hint">Each row fetches a live feed from this browser, exactly as the board does. Green means the board will work on this device.</p>
+    <div id="res" class="res"></div>
+  </section>
+</main>
+<script src="js/config.js"></script>
+<script src="js/espn.js"></script>
+<script src="js/weather.js"></script>
+<script>
+(function () {
+  var T = window.TVB, s = T.loadSettings();
+  var box = document.getElementById('res');
+  var checks = [];
+  T.LEAGUE_ORDER.forEach(function (lg) {
+    checks.push({ name: T.LEAGUES[lg].label + ' scoreboard', url: T.espn.scoreboardUrl(lg, null),
+      run: function () { return T.espn.fetchLeague(lg, 0, false).then(function (g) {
+        var live = g.filter(function (x) { return x.state === 'in'; }).length;
+        return g.length + ' games (' + live + ' live)' + (g[0] ? ' — e.g. ' + g[0].away.shortName + ' at ' + g[0].home.shortName + ', ' + g[0].status : '');
+      }); } });
+  });
+  checks.push({ name: 'NFL team list', url: T.espn.teamsUrl('nfl'), run: function () { return T.espn.fetchTeams('nfl').then(function (t) { return t.length + ' teams, logo ' + (t[0] && t[0].logo); }); } });
+  checks.push({ name: 'Team logo image', url: 'https://a.espncdn.com/i/teamlogos/nfl/500/cin.png', run: function () {
+    return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i.naturalWidth + '×' + i.naturalHeight + ' px'); }; i.onerror = function () { rej(new Error('image failed to load')); }; i.src = 'https://a.espncdn.com/i/teamlogos/nfl/500/cin.png?' + Date.now(); }); } });
+  checks.push({ name: 'Weather (' + s.weather.name + ')', url: T.weather.forecastUrl(s.weather.lat, s.weather.lon, s.units), run: function () {
+    return T.weather.fetchWeather(s.weather, s.units).then(function (w) { return 'now ' + w.current.temp + '°, ' + T.weather.describe(w.current.code).label + ', ' + w.hours.length + ' hourly points, H ' + w.today.hi + '° L ' + w.today.lo + '°'; }); } });
+  checks.push({ name: 'Place search', url: 'https://geocoding-api.open-meteo.com/v1/search?name=Middletown', run: function () {
+    return T.weather.geocode('Middletown').then(function (r) { return r.length + ' results, first: ' + (r[0] && r[0].name); }); } });
+
+  function run() {
+    box.innerHTML = '';
+    checks.forEach(function (c) {
+      var row = document.createElement('div'); row.className = 'r wait';
+      row.innerHTML = '<div class="st">…</div><div class="d"><b>' + c.name + '</b><br>' + c.url + '<br><span class="out"></span></div>';
+      box.appendChild(row);
+      var t0 = Date.now();
+      c.run().then(function (msg) { row.className = 'r ok'; row.querySelector('.st').textContent = 'OK'; row.querySelector('.out').textContent = msg + ' · ' + (Date.now() - t0) + ' ms'; },
+                   function (e) { row.className = 'r fail'; row.querySelector('.st').textContent = 'FAIL'; row.querySelector('.out').textContent = String(e && e.message || e); });
+    });
+  }
+  document.getElementById('again').addEventListener('click', run);
+  run();
+})();
+</script>
+</body>
+</html>
