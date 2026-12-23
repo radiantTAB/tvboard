@@ -54,7 +54,17 @@
       box.appendChild(row);
       var t0 = Date.now();
       c.run().then(function (msg) { row.className = 'r ok'; row.querySelector('.st').textContent = 'OK'; row.querySelector('.out').textContent = msg + ' · ' + (Date.now() - t0) + ' ms'; },
-                   function (e) { row.className = 'r fail'; row.querySelector('.st').textContent = 'FAIL'; row.querySelector('.out').textContent = String(e && e.message || e); });
+                   function (e) {
+                     row.className = 'r fail'; row.querySelector('.st').textContent = 'FAIL';
+                     var out = row.querySelector('.out'); out.textContent = String(e && e.message || e) + ' — diagnosing…';
+                     // A no-cors fetch resolves (opaque) if the host answered at all, and rejects if the
+                     // request was blocked before reaching it. That separates a CORS problem from a network block.
+                     fetch(c.url, { mode: 'no-cors', cache: 'no-store' }).then(function () {
+                       out.textContent = String(e && e.message || e) + ' — the server answered but the browser refused the response (CORS). Browser: ' + navigator.userAgent;
+                     }, function (e2) {
+                       out.textContent = String(e && e.message || e) + ' — the request never reached the server (DNS filter, content blocker, VPN/Private Relay or captive network). ' + String(e2 && e2.message || e2) + '. Browser: ' + navigator.userAgent;
+                     });
+                   });
     });
   }
   document.getElementById('again').addEventListener('click', run);
