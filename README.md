@@ -22,6 +22,10 @@ from across the room, auto-refreshing. Pure static HTML/CSS/JS — no build step
 | Team logos | `https://a.espncdn.com/i/teamlogos/...` (URL comes from the feed) |
 | Weather | `https://api.open-meteo.com/v1/forecast` (current + hourly + daily, `timezone=auto`) |
 | Place search | `https://geocoding-api.open-meteo.com/v1/search` |
+| Betting lines | included in the ESPN scoreboard (`competitions[0].odds`): spread, moneyline, over/under |
+| Market indexes | Yahoo Finance chart API, fetched **server-side** by the scheduled GitHub Actions job (browsers can't call it) into `data/finance.json`; symbols in `symbols.txt` |
+| Bitcoin | CoinGecko simple price, live from the browser every minute (Coinbase spot as backup) |
+| News ticker | RSS from Fox News and ABC News, fetched by the same job into `data/news.json`; sources in `news-feeds.txt` |
 
 All calls are made from the browser with plain `fetch`; both services send permissive CORS headers.
 ESPN's endpoints are undocumented and could change — the board keeps the last good data and shows
@@ -38,6 +42,9 @@ Everything is saved in the browser's `localStorage` under `tvboard.settings.v1`.
 - **Panels** — scores, current weather, hourly strip, clock. Turning scores off gives weather the whole screen.
 - **Filters** — favorites only; college games only when a ranked team (or a favorite) is playing; 24-hour clock.
 - **Timing** — score refresh (30 s to 5 min), page rotation, how many days of upcoming games.
+- **Markets** — turn the strip on/off and choose which of the job's symbols to show.
+- **Betting lines** — spread and moneyline next to each team's record, over/under on the bottom line of the tile.
+- **News ticker** — scrolling headlines along the bottom; the hourly forecast strip is off by default but can be turned back on.
 
 **Getting settings onto a TV**: the settings page shows a link with the settings encoded in it. Open that
 link once on the TV (or Fire Stick / mini PC) and the board stores them there, then strips them from the URL.
@@ -54,6 +61,14 @@ The JSON box under "Advanced" does the same by hand.
   It also refreshes immediately when the tab becomes visible again.
 - `index.html?demo=1` renders sample data so you can check the layout without network access.
 - `check.html` fetches every feed from the current browser and shows OK / FAIL per source.
+
+## Scheduled job
+
+`.github/workflows/pages.yml` runs every 15 minutes (and on every push): it runs `scripts/fetch-finance.mjs`
+and `scripts/fetch-news.mjs`, which write `data/finance.json` and `data/news.json`, then publishes the whole
+folder to GitHub Pages. If a source fails, the finance script keeps the previously published value for that
+symbol and marks it `stale`. GitHub pauses scheduled workflows in a repository with no pushes for 60 days;
+any commit restarts them.
 
 ## Hosting
 

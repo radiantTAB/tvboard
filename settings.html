@@ -64,13 +64,22 @@
       <label class="check"><input type="checkbox" id="p-weather"> Weather (current conditions)</label>
       <label class="check"><input type="checkbox" id="p-hourly"> Hourly forecast strip</label>
       <label class="check"><input type="checkbox" id="p-clock"> Clock</label>
+      <label class="check"><input type="checkbox" id="p-news"> News ticker (Fox News, ABC News)</label>
     </div>
     <h3>Filters</h3>
     <div class="checks">
       <label class="check"><input type="checkbox" id="o-favonly"> Only show my favorite teams' games</label>
       <label class="check"><input type="checkbox" id="o-ranked"> College: only ranked teams (plus favorites)</label>
       <label class="check"><input type="checkbox" id="o-24h"> 24-hour clock</label>
+      <label class="check"><input type="checkbox" id="o-odds"> Betting lines (spread, moneyline, over/under)</label>
     </div>
+  </section>
+
+  <section class="card">
+    <h2>Markets</h2>
+    <p class="hint">A strip of index quotes and the Bitcoin price under the clock. Index data and headlines are refreshed every 15 minutes by the site's scheduled job; Bitcoin is live. To add tickers, edit <code>symbols.txt</code> in the repository.</p>
+    <div class="checks" style="margin-bottom:12px"><label class="check"><input type="checkbox" id="f-enabled"> Show market strip</label></div>
+    <div id="f-symbols" class="checks"></div>
   </section>
 
   <section class="card">
@@ -135,6 +144,7 @@
 <script src="js/config.js"></script>
 <script src="js/espn.js"></script>
 <script src="js/weather.js"></script>
+<script src="js/finance.js"></script>
 <script src="js/settings.js"></script>
 </body>
 </html>

@@ -1,0 +1,3 @@
+# News sources for the bottom ticker (label | RSS URL). Edit and push to change.
+Fox News|https://moxie.foxnews.com/google-publisher/latest.xml
+ABC News|https://abcnews.go.com/abcnews/topstories

@@ -13,6 +13,11 @@
     byLeague: {},           // league -> {ok, error, count}
     weather: null,
     weatherError: null,
+    finance: null,
+    financeError: null,
+    news: null,
+    newsError: null,
+    btcLive: null,
     lastScores: null,
     page: 0,
     pages: 1,
@@ -42,6 +47,18 @@
     b.classList.toggle('no-scores', !p.scores);
     b.classList.toggle('no-hourly', !(p.weather && p.hourly));
     b.classList.toggle('no-top', !(p.clock || p.weather));
+    var fin = !!(settings.finance && settings.finance.enabled);
+    b.classList.toggle('no-finance', !fin);
+    b.classList.toggle('no-news', !p.news);
+    b.classList.toggle('has-finance', fin);
+    // Build the row template from the panels that are on.
+    var rows = [];
+    if (p.clock || p.weather) rows.push('var(--rows-top)');
+    if (fin) rows.push('var(--rows-finance)');
+    rows.push('1fr');
+    if (p.weather && p.hourly) rows.push('var(--rows-hourly)');
+    if (p.news) rows.push('var(--rows-ticker)');
+    b.style.gridTemplateRows = rows.join(' ');
     $('wx-main').hidden = !(p.weather && !p.scores);
     var loc = settings.weather && settings.weather.name ? settings.weather.name : '';
     $('meta-location').textContent = p.weather ? loc : '';
@@ -130,7 +147,7 @@
     var root = $('games');
     root.style.setProperty('--cols', lay.cols);
     root.style.setProperty('--rows', lay.rows);
-    root.style.setProperty('--tile-scale', lay.scale);
+    root.style.setProperty('--tile-scale-base', lay.scale);
   }
 
   function teamRow(t, g) {
@@ -157,6 +174,18 @@
     name.appendChild(document.createTextNode(label));
     who.appendChild(name);
     var sub = el('div', 'sub', t.record || '');
+    if (settings.showOdds && g.odds && g.state !== 'post') {
+      var sp = t.homeAway === 'home' ? g.odds.homeSpread : g.odds.awaySpread;
+      var ml = t.homeAway === 'home' ? g.odds.homeML : g.odds.awayML;
+      var bits = [];
+      if (sp !== null && sp !== undefined) bits.push(T.espn.fmtSpread(sp));
+      if (ml !== null && ml !== undefined) bits.push(T.espn.fmtML(ml));
+      if (bits.length) {
+        var line = el('span', 'line', bits.join(' · '));
+        if (sp !== null && sp !== undefined && sp < 0) line.classList.add('fav-line');
+        sub.appendChild(line);
+      }
+    }
     if (t.possession) sub.appendChild(el('span', 'poss', '●'));
     who.appendChild(sub);
     row.appendChild(who);
@@ -178,9 +207,11 @@
     tile.appendChild(teamRow(g.home, g));
 
     var bot = el('div', 'tile-bot');
-    if (g.state === 'in' && g.situation) bot.appendChild(el('span', 'sit', g.situation));
+    var ou = settings.showOdds && g.odds && g.odds.overUnder !== null && g.state !== 'post' ? 'O/U ' + g.odds.overUnder : '';
+    if (g.state === 'in' && g.situation) bot.appendChild(el('span', 'sit', g.situation + (ou ? '  ·  ' + ou : '')));
+    else if (g.state === 'pre' && !T.isSameDay(g.date, new Date())) bot.appendChild(el('span', 'venue', T.DAYS[g.date.getDay()] + ' ' + T.MONTHS[g.date.getMonth()] + ' ' + g.date.getDate() + (ou ? '  ·  ' + ou : '')));
+    else if (ou) bot.appendChild(el('span', 'venue', ou + (g.neutral && g.venue ? '  ·  ' + g.venue : '')));
     else if (g.state === 'pre' && g.neutral && g.venue) bot.appendChild(el('span', 'venue', g.venue));
-    else if (g.state === 'pre' && !T.isSameDay(g.date, new Date())) bot.appendChild(el('span', 'venue', T.DAYS_LONG[g.date.getDay()] + ', ' + T.MONTHS[g.date.getMonth()] + ' ' + g.date.getDate()));
     else bot.appendChild(el('span', 'venue', ''));
     if (g.broadcast && g.state !== 'post') bot.appendChild(el('span', 'tv', g.broadcast));
     tile.appendChild(bot);
@@ -322,14 +353,104 @@
                   function (e) { state.weatherError = String(e && e.message || e); if (!state.weather) renderWeather(); });
   }
 
+  // ---------- markets ----------
+  var F = T.finance;
+  function renderFinance() {
+    var box = $('finance');
+    if (!(settings.finance && settings.finance.enabled)) return;
+    var d = state.finance;
+    if (!d) {
+      box.innerHTML = '<div class="' + (state.financeError ? 'wx-error' : 'wx-loading') + '">' + (state.financeError ? 'Market data unavailable' : 'Loading markets…') + '</div>';
+      return;
+    }
+    box.innerHTML = '';
+    var want = settings.finance.symbols.length ? settings.finance.symbols : (d.order || Object.keys(d.quotes));
+    var shown = 0;
+    want.forEach(function (sym) {
+      var q = d.quotes[sym];
+      if (!q) return;
+      if (sym === 'BTC' && state.btcLive) q = Object.assign({}, q, state.btcLive, { stale: false });
+      var up = (q.change !== null && q.change !== undefined) ? q.change >= 0 : (q.changePct || 0) >= 0;
+      var tile = el('div', 'quote ' + (up ? 'up' : 'down'));
+      var label = el('div', 'q-label', q.label || sym);
+      tile.appendChild(label);
+      var price = el('div', 'q-price', (sym === 'BTC' ? '$' : '') + F.fmtPrice(sym, q.price) + (sym === '^TNX' ? '%' : ''));
+      tile.appendChild(price);
+      var ch = el('div', 'q-change', F.fmtChange(sym, q));
+      if (q.stale) ch.appendChild(el('span', 'q-stale', 'stale'));
+      tile.appendChild(ch);
+      var sp = el('div'); sp.innerHTML = F.sparkSvg(q.spark, up); if (sp.firstChild) tile.appendChild(sp.firstChild);
+      box.appendChild(tile);
+      shown++;
+    });
+    if (!shown) box.innerHTML = '<div class="wx-error">No market symbols selected</div>';
+  }
+  function refreshFinance() {
+    if (!(settings.finance && settings.finance.enabled)) return Promise.resolve();
+    var p = DEMO ? Promise.resolve(T.demo.finance()) : F.fetchData();
+    return p.then(function (d) { state.finance = d; state.financeError = null; renderFinance(); },
+                  function (e) { state.financeError = String(e && e.message || e); if (!state.finance) renderFinance(); });
+  }
+  function refreshBitcoin() {
+    if (!(settings.finance && settings.finance.enabled) || settings.finance.symbols.indexOf('BTC') < 0 || DEMO) return Promise.resolve();
+    return F.fetchBitcoin().then(function (b) { state.btcLive = b; renderFinance(); }, function () { /* keep job data */ });
+  }
+
+  // ---------- news ticker ----------
+  function srcClass(name) {
+    var n = (name || '').toLowerCase();
+    if (n.indexOf('fox') >= 0) return 'fox';
+    if (n.indexOf('abc') >= 0) return 'abc';
+    if (n.indexOf('cnn') >= 0) return 'cnn';
+    if (n.indexOf('npr') >= 0) return 'npr';
+    return '';
+  }
+  function renderNews() {
+    var track = $('ticker-track');
+    if (!settings.panels.news) return;
+    var d = state.news;
+    if (!d || !d.items || !d.items.length) {
+      track.className = 'ticker-track static';
+      track.innerHTML = '<div class="' + (state.newsError ? 'wx-error' : 'wx-loading') + '">' + (state.newsError ? 'Headlines unavailable' : 'Loading headlines…') + '</div>';
+      return;
+    }
+    track.className = 'ticker-track';
+    track.innerHTML = '';
+    function build() {
+      var frag = document.createDocumentFragment();
+      d.items.forEach(function (it) {
+        var h = el('span', 'headline');
+        h.appendChild(el('span', 'src ' + srcClass(it.source), it.source));
+        h.appendChild(el('span', 'txt', it.title));
+        frag.appendChild(h);
+      });
+      return frag;
+    }
+    // Two copies make the loop seamless (the animation slides exactly one copy's width).
+    track.appendChild(build()); track.appendChild(build());
+    var w = track.scrollWidth / 2;
+    var pxPerSec = Math.max(60, global.innerWidth * 0.055); // ~105 px/s at 1080p
+    track.style.setProperty('--ticker-dur', Math.max(20, Math.round(w / pxPerSec)) + 's');
+  }
+  function refreshNews() {
+    if (!settings.panels.news) return Promise.resolve();
+    var p = DEMO ? Promise.resolve(T.demo.news()) : T.fetchJson('data/news.json?t=' + Date.now(), 15000);
+    return p.then(function (d) { state.news = d; state.newsError = null; renderNews(); },
+                  function (e) { state.newsError = String(e && e.message || e); if (!state.news) renderNews(); });
+  }
+
   // ---------- scheduling ----------
   function schedule() {
     clearInterval(state.timers.clock); clearInterval(state.timers.scores);
     clearInterval(state.timers.weather); clearInterval(state.timers.page); clearTimeout(state.timers.reload);
+    clearInterval(state.timers.finance); clearInterval(state.timers.btc); clearInterval(state.timers.news);
     state.timers.clock = setInterval(tickClock, 1000);
     state.timers.scores = setInterval(function () { refreshScores(); }, settings.refreshSec * 1000);
     state.timers.weather = setInterval(function () { refreshWeather(); }, 10 * 60 * 1000);
     state.timers.page = setInterval(nextPage, settings.pageSec * 1000);
+    state.timers.finance = setInterval(function () { refreshFinance(); }, 5 * 60 * 1000);
+    state.timers.btc = setInterval(function () { refreshBitcoin(); }, 60 * 1000);
+    state.timers.news = setInterval(function () { refreshNews(); }, 5 * 60 * 1000);
     // Full reload every 12 hours keeps long-running TV browsers from leaking memory
     // and picks up new versions of the board.
     state.timers.reload = setTimeout(function () { global.location.reload(); }, 12 * 3600 * 1000);
@@ -337,7 +458,7 @@
 
   // Refresh promptly when the tab becomes visible again (TV woke up).
   document.addEventListener('visibilitychange', function () {
-    if (!document.hidden) { refreshScores(); refreshWeather(); }
+    if (!document.hidden) { refreshScores(); refreshWeather(); refreshFinance(); refreshBitcoin(); refreshNews(); }
   });
 
   // Remote-control friendly keys: arrows page, S opens settings, R refreshes.
@@ -345,15 +466,19 @@
     if (e.key === 'ArrowRight' || e.key === 'PageDown') nextPage();
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { state.page = (state.page - 1 + state.pages) % state.pages; renderGames(); renderPager(); }
     else if (e.key === 's' || e.key === 'S') global.location.href = 'settings.html';
-    else if (e.key === 'r' || e.key === 'R') { refreshScores(); refreshWeather(); }
+    else if (e.key === 'r' || e.key === 'R') { refreshScores(); refreshWeather(); refreshFinance(); refreshBitcoin(); refreshNews(); }
   });
 
   // ---------- boot ----------
   applyBodyClasses();
   tickClock();
   renderWeather();
+  renderFinance();
+  renderNews();
+  refreshNews();
   refreshScores();
   refreshWeather();
+  refreshFinance().then(refreshBitcoin);
   schedule();
 
   global.TVB.board = { state: state, settings: settings, refreshScores: refreshScores, refreshWeather: refreshWeather, nextPage: nextPage };

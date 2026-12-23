@@ -1,0 +1,10 @@
+# Market symbols the scheduled job fetches (Yahoo Finance symbol | label shown on the board).
+# Edit this list and push; the board's settings page lets you choose which of these to show.
+^GSPC|S&P 500
+^DJI|Dow
+^IXIC|Nasdaq
+^RUT|Russell 2000
+^VIX|VIX
+^TNX|10-yr Yield
+GC=F|Gold
+CL=F|Crude Oil

@@ -150,9 +150,40 @@
   bindCheck('p-weather', function () { return settings.panels.weather; }, function (v) { settings.panels.weather = v; });
   bindCheck('p-hourly', function () { return settings.panels.hourly; }, function (v) { settings.panels.hourly = v; });
   bindCheck('p-clock', function () { return settings.panels.clock; }, function (v) { settings.panels.clock = v; });
+  bindCheck('p-news', function () { return settings.panels.news; }, function (v) { settings.panels.news = v; });
   bindCheck('o-favonly', function () { return settings.favoritesOnly; }, function (v) { settings.favoritesOnly = v; });
   bindCheck('o-ranked', function () { return settings.collegeRankedOnly; }, function (v) { settings.collegeRankedOnly = v; });
   bindCheck('o-24h', function () { return settings.clock24; }, function (v) { settings.clock24 = v; });
+  bindCheck('o-odds', function () { return settings.showOdds; }, function (v) { settings.showOdds = v; });
+  bindCheck('f-enabled', function () { return settings.finance.enabled; }, function (v) { settings.finance.enabled = v; });
+
+  // ---------- markets ----------
+  var FALLBACK_SYMBOLS = [['^GSPC', 'S&P 500'], ['^DJI', 'Dow'], ['^IXIC', 'Nasdaq'], ['^RUT', 'Russell 2000'], ['^VIX', 'VIX'], ['^TNX', '10-yr Yield'], ['GC=F', 'Gold'], ['CL=F', 'Crude Oil'], ['BTC', 'Bitcoin']];
+  var available = null;
+  function renderSymbols() {
+    var box = $('f-symbols'); box.innerHTML = '';
+    var list = available || FALLBACK_SYMBOLS;
+    list.forEach(function (pair) {
+      var sym = pair[0], label = pair[1];
+      var lab = el('label', 'check');
+      var cb = el('input'); cb.type = 'checkbox'; cb.checked = settings.finance.symbols.indexOf(sym) >= 0;
+      cb.addEventListener('change', function () {
+        var order = list.map(function (p) { return p[0]; });
+        var set = settings.finance.symbols.filter(function (x) { return x !== sym; });
+        if (cb.checked) set.push(sym);
+        settings.finance.symbols = order.filter(function (x) { return set.indexOf(x) >= 0; }).concat(set.filter(function (x) { return order.indexOf(x) < 0; }));
+        save();
+      });
+      lab.appendChild(cb); lab.appendChild(document.createTextNode(' ' + label + ' '));
+      lab.appendChild(el('span', 'abbr', sym));
+      box.appendChild(lab);
+    });
+  }
+  T.finance.fetchData().then(function (d) {
+    var order = d.order || Object.keys(d.quotes || {});
+    available = order.filter(function (s) { return d.quotes && d.quotes[s]; }).map(function (s) { return [s, d.quotes[s].label || s]; });
+    if (available.length) renderSymbols();
+  }, function () { /* keep fallback list */ });
   bindSelect('refresh', function () { return settings.refreshSec; }, function (v) { settings.refreshSec = parseInt(v, 10); });
   bindSelect('pagesec', function () { return settings.pageSec; }, function (v) { settings.pageSec = parseInt(v, 10); });
   bindSelect('lookahead', function () { return settings.lookaheadDays; }, function (v) { settings.lookaheadDays = parseInt(v, 10); });
@@ -182,8 +213,9 @@
 
   function renderAll() {
     renderLeagues(); renderFavList(); renderFavTabs(); renderWeatherLoc(); renderLink();
-    ['p-scores', 'p-weather', 'p-hourly', 'p-clock'].forEach(function (id) { $(id).checked = settings.panels[id.slice(2)]; });
+    ['p-scores', 'p-weather', 'p-hourly', 'p-clock', 'p-news'].forEach(function (id) { $(id).checked = settings.panels[id.slice(2)]; });
     $('o-favonly').checked = settings.favoritesOnly; $('o-ranked').checked = settings.collegeRankedOnly; $('o-24h').checked = settings.clock24;
+    $('o-odds').checked = settings.showOdds; $('f-enabled').checked = settings.finance.enabled; renderSymbols();
     $('refresh').value = String(settings.refreshSec); $('pagesec').value = String(settings.pageSec); $('lookahead').value = String(settings.lookaheadDays);
     $('json').value = JSON.stringify(settings, null, 2);
     renderTeamGrid();

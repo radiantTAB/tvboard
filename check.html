@@ -26,6 +26,7 @@
 <script src="js/config.js"></script>
 <script src="js/espn.js"></script>
 <script src="js/weather.js"></script>
+<script src="js/finance.js"></script>
 <script>
 (function () {
   var T = window.TVB, s = T.loadSettings();
@@ -48,6 +49,12 @@
     return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i.naturalWidth + '×' + i.naturalHeight + ' px'); }; i.onerror = function () { rej(new Error('image failed to load')); }; i.src = 'https://a.espncdn.com/i/teamlogos/nfl/500/cin.png?' + Date.now(); }); } });
   checks.push({ name: 'Weather (' + s.weather.name + ')', url: T.weather.forecastUrl(s.weather.lat, s.weather.lon, s.units), run: function () {
     return T.weather.fetchWeather(s.weather, s.units).then(function (w) { return 'now ' + w.current.temp + '°, ' + T.weather.describe(w.current.code).label + ', ' + w.hours.length + ' hourly points, H ' + w.today.hi + '° L ' + w.today.lo + '°'; }); } });
+  checks.push({ name: 'Market data file (written by the scheduled job)', url: 'data/finance.json', run: function () { return T.finance.fetchData().then(function (d) {
+    var q = d.quotes || {}; var keys = Object.keys(q); var stale = keys.filter(function (k) { return q[k].stale; }).length;
+    return keys.length + ' symbols' + (stale ? ' (' + stale + ' stale)' : '') + ', updated ' + d.updated + (q['^GSPC'] ? ' — S&P ' + q['^GSPC'].price : '');
+  }); } });
+  checks.push({ name: 'News headlines file (written by the scheduled job)', url: 'data/news.json', run: function () { return T.fetchJson('data/news.json?t=' + Date.now(), 15000).then(function (d) { return d.items.length + ' headlines, updated ' + d.updated + ' — "' + (d.items[0] && d.items[0].title) + '"'; }); } });
+  checks.push({ name: 'Bitcoin (live, CoinGecko → Coinbase)', url: 'https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true', run: function () { return T.finance.fetchBitcoin().then(function (b) { return '$' + b.price + (b.changePct != null ? ' (' + b.changePct.toFixed(2) + '% 24h)' : '') + ' via ' + b.source; }); } });
   checks.push({ name: 'Place search', url: 'https://geocoding-api.open-meteo.com/v1/search?name=Middletown', run: function () {
     return T.weather.geocode('Middletown').then(function (r) { return r.length + ' results, first: ' + (r[0] && r[0].name); }); } });
 

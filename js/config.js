@@ -19,18 +19,20 @@
   var LEAGUE_ORDER = ['nfl', 'nba', 'nhl', 'mlb', 'cfb', 'cbb', 'wcbb'];
 
   var DEFAULTS = {
-    version: 1,
+    version: 2,
     leagues: ['nfl', 'nba', 'nhl', 'cfb', 'cbb'],
     favorites: [],                       // [{league, id, abbr, name, logo}]
     weather: { name: 'Middletown, OH', lat: 39.5151, lon: -84.3983 },
     units: 'f',                          // 'f' | 'c'
-    panels: { scores: true, weather: true, hourly: true, clock: true },
+    panels: { scores: true, weather: true, hourly: false, clock: true, news: true },
     refreshSec: 60,                      // score refresh
     pageSec: 12,                         // seconds per page of tiles
     lookaheadDays: 1,                    // extra days of upcoming games for daily leagues
     collegeRankedOnly: true,             // college: only ranked teams + favorites
     favoritesOnly: false,                // only show favorites' games
     clock24: false,
+    showOdds: true,                      // spread, over/under, moneyline on game tiles
+    finance: { enabled: true, symbols: ['^GSPC', '^DJI', '^IXIC', 'BTC'] },
     theme: 'dark'
   };
 
@@ -41,16 +43,22 @@
   function mergeDefaults(s) {
     var out = clone(DEFAULTS);
     if (!s || typeof s !== 'object') return out;
+    // v1 → v2: the hourly strip gave way to the news ticker.
+    if (!s.version || s.version < 2) {
+      s = clone(s); s.panels = Object.assign({}, s.panels || {}, { hourly: false, news: true }); s.version = 2;
+    }
     Object.keys(DEFAULTS).forEach(function (k) {
       if (s[k] === undefined || s[k] === null) return;
-      if (k === 'panels' || k === 'weather') {
+      if (k === 'panels' || k === 'weather' || k === 'finance') {
         out[k] = Object.assign({}, DEFAULTS[k], s[k]);
       } else {
         out[k] = s[k];
       }
     });
+    out.version = DEFAULTS.version;
     out.leagues = (out.leagues || []).filter(function (k) { return LEAGUES[k]; });
     out.favorites = (out.favorites || []).filter(function (f) { return f && f.league && f.id; });
+    if (!Array.isArray(out.finance.symbols)) out.finance.symbols = DEFAULTS.finance.symbols.slice();
     out.refreshSec = Math.max(15, parseInt(out.refreshSec, 10) || DEFAULTS.refreshSec);
     out.pageSec = Math.max(5, parseInt(out.pageSec, 10) || DEFAULTS.pageSec);
     out.lookaheadDays = Math.min(7, Math.max(0, parseInt(out.lookaheadDays, 10) || 0));

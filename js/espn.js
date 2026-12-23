@@ -98,6 +98,7 @@
     }
 
     var neutral = !!comp.neutralSite;
+    var odds = parseOdds(comp, home, away);
     return {
       id: league + ':' + ev.id,
       league: league,
@@ -114,9 +115,46 @@
       note: note,
       situation: situation,
       neutral: neutral,
-      venue: comp.venue && comp.venue.fullName ? comp.venue.fullName : ''
+      venue: comp.venue && comp.venue.fullName ? comp.venue.fullName : '',
+      odds: odds
     };
   }
+
+  // ESPN attaches a betting line to most games: { details: "CIN -3.5", overUnder: 44.5,
+  // spread: -3.5 (home), homeTeamOdds/awayTeamOdds: { moneyLine, favorite } }.
+  // Returns { homeSpread, awaySpread, overUnder, homeML, awayML, provider } or null.
+  function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+  function parseOdds(comp, home, away) {
+    var o = comp.odds && comp.odds[0];
+    if (!o) return null;
+    var homeSpread = null, awaySpread = null;
+    var m = /^([A-Z&.' ]+?)\s+([-+]?\d+(?:\.\d+)?)$/.exec((o.details || '').trim());
+    if (m) {
+      var who = m[1].trim().toUpperCase(), line = parseFloat(m[2]);
+      if (who === (away.abbr || '').toUpperCase()) { awaySpread = line; homeSpread = -line; }
+      else if (who === (home.abbr || '').toUpperCase()) { homeSpread = line; awaySpread = -line; }
+    }
+    if (homeSpread === null && typeof o.spread === 'number') { homeSpread = o.spread; awaySpread = -o.spread; }
+    if (homeSpread === null && o.pointSpread && o.pointSpread.home && o.pointSpread.home.close) {
+      homeSpread = num(o.pointSpread.home.close.line);
+      if (homeSpread !== null) awaySpread = -homeSpread;
+    }
+    if (homeSpread === null && /EVEN|PK/i.test(o.details || '')) { homeSpread = 0; awaySpread = 0; }
+    var homeML = o.homeTeamOdds && num(o.homeTeamOdds.moneyLine);
+    var awayML = o.awayTeamOdds && num(o.awayTeamOdds.moneyLine);
+    if ((homeML === null || homeML === undefined) && o.moneyline && o.moneyline.home && o.moneyline.home.close) homeML = num(o.moneyline.home.close.odds);
+    if ((awayML === null || awayML === undefined) && o.moneyline && o.moneyline.away && o.moneyline.away.close) awayML = num(o.moneyline.away.close.odds);
+    var ou = num(o.overUnder);
+    if (ou === null && o.total && o.total.over && o.total.over.close) ou = num(o.total.over.close.line);
+    if (homeSpread === null && ou === null && homeML == null && awayML == null) return null;
+    return {
+      homeSpread: homeSpread, awaySpread: awaySpread, overUnder: ou,
+      homeML: homeML == null ? null : homeML, awayML: awayML == null ? null : awayML,
+      provider: (o.provider && o.provider.name) || ''
+    };
+  }
+  function fmtSpread(n) { if (n === null || n === undefined) return ''; if (n === 0) return 'PK'; return (n > 0 ? '+' : '') + n; }
+  function fmtML(n) { if (n === null || n === undefined) return ''; return (n > 0 ? '+' : '') + n; }
 
   function scoreboardUrl(league, dateStr) {
     var L = T.LEAGUES[league];
@@ -283,6 +321,9 @@
     fetchTeams: fetchTeams,
     rememberTeams: rememberTeams,
     normalizeEvent: normalizeEvent,
-    statusText: statusText
+    statusText: statusText,
+    parseOdds: parseOdds,
+    fmtSpread: fmtSpread,
+    fmtML: fmtML
   };
 })(window);
