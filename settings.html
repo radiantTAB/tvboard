@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TV Board — Settings</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230b0e14'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23f5b63d'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/settings.css">
+</head>
+<body class="settings">
+<header class="s-head">
+  <h1>TV Board <span>Settings</span></h1>
+  <div class="s-actions">
+    <span id="saved" class="saved" aria-live="polite"></span>
+    <a class="btn primary" href="index.html">Open board</a>
+  </div>
+</header>
+
+<main class="s-main">
+
+  <section class="card">
+    <h2>Leagues</h2>
+    <p class="hint">Pick which scoreboards to show. Favorites always come first on the board.</p>
+    <div id="leagues" class="checks"></div>
+  </section>
+
+  <section class="card">
+    <h2>Favorite teams</h2>
+    <p class="hint">Pinned to the front of the board. Pick a league, then tap teams to add or remove them.</p>
+    <div id="fav-list" class="fav-list"></div>
+    <div class="team-picker">
+      <div id="fav-leagues" class="tabs"></div>
+      <input id="team-search" class="input" type="search" placeholder="Search teams…" autocomplete="off">
+      <div id="team-grid" class="team-grid"><div class="hint">Loading teams…</div></div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Weather</h2>
+    <div class="row">
+      <div class="current">
+        <div class="label">Location</div>
+        <div id="wx-current" class="value">—</div>
+      </div>
+      <div class="field">
+        <label for="units">Units</label>
+        <select id="units" class="input">
+          <option value="f">Fahrenheit</option>
+          <option value="c">Celsius</option>
+        </select>
+      </div>
+    </div>
+    <form id="geo-form" class="geo">
+      <input id="geo-q" class="input" type="search" placeholder="Search a city, e.g. Middletown OH" autocomplete="off">
+      <button class="btn" type="submit">Search</button>
+    </form>
+    <div id="geo-results" class="geo-results"></div>
+  </section>
+
+  <section class="card">
+    <h2>Panels</h2>
+    <div class="checks">
+      <label class="check"><input type="checkbox" id="p-scores"> Scores</label>
+      <label class="check"><input type="checkbox" id="p-weather"> Weather (current conditions)</label>
+      <label class="check"><input type="checkbox" id="p-hourly"> Hourly forecast strip</label>
+      <label class="check"><input type="checkbox" id="p-clock"> Clock</label>
+    </div>
+    <h3>Filters</h3>
+    <div class="checks">
+      <label class="check"><input type="checkbox" id="o-favonly"> Only show my favorite teams' games</label>
+      <label class="check"><input type="checkbox" id="o-ranked"> College: only ranked teams (plus favorites)</label>
+      <label class="check"><input type="checkbox" id="o-24h"> 24-hour clock</label>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Timing</h2>
+    <div class="grid3">
+      <div class="field">
+        <label for="refresh">Score refresh</label>
+        <select id="refresh" class="input">
+          <option value="30">Every 30 seconds</option>
+          <option value="60">Every minute</option>
+          <option value="120">Every 2 minutes</option>
+          <option value="300">Every 5 minutes</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="pagesec">Page rotation</label>
+        <select id="pagesec" class="input">
+          <option value="8">8 seconds</option>
+          <option value="12">12 seconds</option>
+          <option value="20">20 seconds</option>
+          <option value="30">30 seconds</option>
+          <option value="60">60 seconds</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="lookahead">Upcoming games</label>
+        <select id="lookahead" class="input">
+          <option value="0">Today only</option>
+          <option value="1">Today + tomorrow</option>
+          <option value="2">Next 3 days</option>
+          <option value="3">Next 4 days</option>
+          <option value="6">Next 7 days</option>
+        </select>
+      </div>
+    </div>
+    <p class="hint">NFL and college football always show the current week. Weather refreshes every 10 minutes.</p>
+  </section>
+
+  <section class="card">
+    <h2>Share with your TV</h2>
+    <p class="hint">Settings are saved in this browser. To copy them to a TV, Fire Stick or mini PC, open this link there (or scan it), and the board will import them.</p>
+    <div class="linkrow">
+      <input id="tv-link" class="input mono" type="text" readonly>
+      <button id="copy-link" class="btn" type="button">Copy</button>
+    </div>
+    <details class="adv">
+      <summary>Advanced: export / import JSON</summary>
+      <textarea id="json" class="input mono" rows="6" spellcheck="false"></textarea>
+      <div class="btnrow">
+        <button id="json-apply" class="btn" type="button">Apply JSON</button>
+        <button id="reset" class="btn danger" type="button">Reset to defaults</button>
+      </div>
+    </details>
+  </section>
+
+</main>
+
+<footer class="s-foot">
+  Data: ESPN public scoreboard · Open-Meteo. No accounts, no API keys. Settings live only in this browser.
+</footer>
+
+<script src="js/config.js"></script>
+<script src="js/espn.js"></script>
+<script src="js/weather.js"></script>
+<script src="js/settings.js"></script>
+</body>
+</html>
