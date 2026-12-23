@@ -24,8 +24,14 @@
   function $(id) { return document.getElementById(id); }
   function favKey(league, id) { return league + ':' + id; }
   var favSet = {};
-  settings.favorites.forEach(function (f) { favSet[favKey(f.league, f.id)] = true; });
-  function isFav(g) { return !!(favSet[favKey(g.league, g.home.id)] || favSet[favKey(g.league, g.away.id)]); }
+  settings.favorites.forEach(function (f) {
+    favSet[favKey(f.league, f.id)] = true;
+    if (f.abbr) favSet[favKey(f.league, 'abbr:' + f.abbr.toUpperCase())] = true;
+  });
+  function isFavTeam(league, t) {
+    return !!(favSet[favKey(league, t.id)] || (t.abbr && favSet[favKey(league, 'abbr:' + t.abbr.toUpperCase())]));
+  }
+  function isFav(g) { return isFavTeam(g.league, g.home) || isFavTeam(g.league, g.away); }
   function hasRanked(g) { return !!(g.home.rank || g.away.rank); }
 
   function applyBodyClasses() {
@@ -84,6 +90,7 @@
       var p = DEMO ? Promise.resolve(T.demo.games(lg)) : T.espn.fetchLeague(lg, settings.lookaheadDays, settings.clock24);
       return p.then(function (games) {
         state.byLeague[lg] = { ok: true, count: games.length, games: games };
+        if (!DEMO) T.espn.rememberTeams(lg, games);
       }, function (err) {
         var prev = state.byLeague[lg];
         state.byLeague[lg] = { ok: false, error: String(err && err.message || err), games: prev && prev.games ? prev.games : [] };

@@ -38,7 +38,12 @@
         return g.length + ' games (' + live + ' live)' + (g[0] ? ' — e.g. ' + g[0].away.shortName + ' at ' + g[0].home.shortName + ', ' + g[0].status : '');
       }); } });
   });
-  checks.push({ name: 'NFL team list', url: T.espn.teamsUrl('nfl'), run: function () { return T.espn.fetchTeams('nfl').then(function (t) { return t.length + ' teams, logo ' + (t[0] && t[0].logo); }); } });
+  checks.push({ name: 'NFL team list (site.api)', url: T.espn.teamsUrl('nfl'), run: function () { return T.fetchJson(T.espn.teamsUrl('nfl'), 20000).then(function (j) { return T.espn.parseTeamsPayload('nfl', j).length + ' teams'; }); } });
+  checks.push({ name: 'NFL team list (site.web.api)', url: T.espn.teamsUrl('nfl', 'site.web.api.espn.com'), run: function () { return T.fetchJson(T.espn.teamsUrl('nfl', 'site.web.api.espn.com'), 20000).then(function (j) { return T.espn.parseTeamsPayload('nfl', j).length + ' teams'; }); } });
+  var d0 = new Date(), hFrom = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() - 45), hTo = new Date(d0.getFullYear(), d0.getMonth(), d0.getDate() + 14);
+  checks.push({ name: 'NFL teams harvested from a 60-day scoreboard range', url: T.espn.harvestUrl('nfl', hFrom, hTo), run: function () { return T.fetchJson(T.espn.harvestUrl('nfl', hFrom, hTo), 25000).then(function (j) { return (j.events || []).length + ' games, ' + T.espn.parseHarvest('nfl', j).length + ' teams'; }); } });
+  checks.push({ name: 'CBB teams harvested from a 60-day scoreboard range', url: T.espn.harvestUrl('cbb', hFrom, hTo), run: function () { return T.fetchJson(T.espn.harvestUrl('cbb', hFrom, hTo), 25000).then(function (j) { return (j.events || []).length + ' games, ' + T.espn.parseHarvest('cbb', j).length + ' teams'; }); } });
+  checks.push({ name: 'Team picker (what settings.html uses, with fallbacks)', url: 'fetchTeams("nfl")', run: function () { return T.espn.fetchTeams('nfl').then(function (t) { return t.length + ' teams, first ' + (t[0] && t[0].name); }); } });
   checks.push({ name: 'Team logo image', url: 'https://a.espncdn.com/i/teamlogos/nfl/500/cin.png', run: function () {
     return new Promise(function (res, rej) { var i = new Image(); i.onload = function () { res(i.naturalWidth + '×' + i.naturalHeight + ' px'); }; i.onerror = function () { rej(new Error('image failed to load')); }; i.src = 'https://a.espncdn.com/i/teamlogos/nfl/500/cin.png?' + Date.now(); }); } });
   checks.push({ name: 'Weather (' + s.weather.name + ')', url: T.weather.forecastUrl(s.weather.lat, s.weather.lon, s.units), run: function () {

@@ -155,13 +155,90 @@
     });
   }
 
-  function teamsUrl(league) {
+  function teamsUrl(league, host) {
     var L = T.LEAGUES[league];
-    return T.ESPN_BASE + '/' + L.sport + '/' + L.slug + '/teams?limit=1000';
+    return 'https://' + (host || 'site.api.espn.com') + '/apis/site/v2/sports/' + L.sport + '/' + L.slug + '/teams?limit=1000';
+  }
+
+  // Scoreboard over a date range: used to harvest a team list when the teams
+  // endpoint is unavailable to the browser (Safari refuses it).
+  function harvestUrl(league, from, to) {
+    var L = T.LEAGUES[league];
+    var q = ['dates=' + T.yyyymmdd(from) + '-' + T.yyyymmdd(to), 'limit=1000'];
+    if (L.params) q.push(L.params.replace(/&?limit=\d+/, ''));
+    return T.ESPN_BASE + '/' + L.sport + '/' + L.slug + '/scoreboard?' + q.filter(Boolean).join('&');
+  }
+
+  function teamFromApi(league, t) {
+    return {
+      id: String(t.id),
+      abbr: t.abbreviation || '',
+      name: t.displayName || t.name || '',
+      shortName: t.shortDisplayName || t.nickname || t.name || '',
+      logo: teamLogo(league, t),
+      color: t.color ? '#' + t.color : null
+    };
+  }
+
+  function parseTeamsPayload(league, j) {
+    var raw = j.sports[0].leagues[0].teams || [];
+    return raw.map(function (w) { return teamFromApi(league, w.team || w); });
+  }
+
+  function parseHarvest(league, j) {
+    var seen = {}, out = [];
+    (j.events || []).forEach(function (ev) {
+      var comp = (ev.competitions && ev.competitions[0]) || {};
+      (comp.competitors || []).forEach(function (c) {
+        var t = c.team; if (!t || !t.id || seen[t.id]) return;
+        seen[t.id] = true; out.push(teamFromApi(league, t));
+      });
+    });
+    return out;
   }
 
   var TEAMS_CACHE_KEY = 'tvboard.teams.v1.';
   var TEAMS_TTL_MS = 7 * 24 * 3600 * 1000;
+  var SEEN_KEY = 'tvboard.seenteams.v1.';
+
+  // The board records every team it sees on a scoreboard, so the settings page
+  // always has at least those to pick from.
+  function rememberTeams(league, games) {
+    try {
+      var cur = JSON.parse(global.localStorage.getItem(SEEN_KEY + league) || '{}');
+      var changed = false;
+      games.forEach(function (g) {
+        [g.home, g.away].forEach(function (t) {
+          if (!t || !t.id || cur[t.id]) return;
+          cur[t.id] = { id: t.id, abbr: t.abbr, name: t.name, shortName: t.shortName, logo: t.logo, color: t.color };
+          changed = true;
+        });
+      });
+      if (changed) global.localStorage.setItem(SEEN_KEY + league, JSON.stringify(cur));
+    } catch (e) { /* ignore */ }
+  }
+  function seenTeams(league) {
+    try {
+      var cur = JSON.parse(global.localStorage.getItem(SEEN_KEY + league) || '{}');
+      return Object.keys(cur).map(function (k) { return cur[k]; });
+    } catch (e) { return []; }
+  }
+
+  function tryInOrder(attempts) {
+    var errors = [];
+    function next(i) {
+      if (i >= attempts.length) return Promise.reject(new Error(errors.join(' | ')));
+      return attempts[i]().then(function (list) {
+        if (list && list.length) return { teams: list, source: i };
+        errors.push('attempt ' + (i + 1) + ': empty');
+        return next(i + 1);
+      }, function (e) {
+        errors.push('attempt ' + (i + 1) + ': ' + (e && e.message || e));
+        return next(i + 1);
+      });
+    }
+    return next(0);
+  }
 
   function fetchTeams(league) {
     var key = TEAMS_CACHE_KEY + league;
@@ -171,33 +248,40 @@
         return Promise.resolve(cached.teams);
       }
     } catch (e) { /* ignore */ }
-    return T.fetchJson(teamsUrl(league), 20000).then(function (j) {
-      var list = [];
-      try {
-        var raw = j.sports[0].leagues[0].teams || [];
-        raw.forEach(function (w) {
-          var t = w.team || w;
-          list.push({
-            id: String(t.id),
-            abbr: t.abbreviation || '',
-            name: t.displayName || t.name || '',
-            shortName: t.shortDisplayName || t.nickname || t.name || '',
-            logo: teamLogo(league, t),
-            color: t.color ? '#' + t.color : null
-          });
-        });
-      } catch (e) { throw new Error('Unexpected teams payload for ' + league); }
+    var now = new Date();
+    var from = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 45);
+    var to = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 14);
+    var attempts = [
+      function () { return T.fetchJson(teamsUrl(league), 20000).then(function (j) { return parseTeamsPayload(league, j); }); },
+      function () { return T.fetchJson(teamsUrl(league, 'site.web.api.espn.com'), 20000).then(function (j) { return parseTeamsPayload(league, j); }); },
+      function () { return T.fetchJson(harvestUrl(league, from, to), 25000).then(function (j) { return parseHarvest(league, j); }); },
+      function () { return T.fetchJson(scoreboardUrl(league, null), 15000).then(function (j) { return parseHarvest(league, j); }); }
+    ];
+    return tryInOrder(attempts).then(function (r) {
+      // merge with anything the board has already seen, so partial harvests only grow
+      var byId = {};
+      seenTeams(league).concat(r.teams).forEach(function (t) { byId[t.id] = t; });
+      var list = Object.keys(byId).map(function (k) { return byId[k]; });
       list.sort(function (a, b) { return a.name.localeCompare(b.name); });
-      try { global.localStorage.setItem(key, JSON.stringify({ at: Date.now(), teams: list })); } catch (e) { /* ignore */ }
+      // Only cache the complete sources for a week; a harvest is retried next visit.
+      try { global.localStorage.setItem(key, JSON.stringify({ at: r.source <= 1 ? Date.now() : 0, teams: list })); } catch (e) { /* ignore */ }
       return list;
+    }, function (e) {
+      var seen = seenTeams(league);
+      if (seen.length) return seen.sort(function (a, b) { return a.name.localeCompare(b.name); });
+      throw e;
     });
   }
 
   global.TVB.espn = {
     scoreboardUrl: scoreboardUrl,
     teamsUrl: teamsUrl,
+    harvestUrl: harvestUrl,
+    parseTeamsPayload: parseTeamsPayload,
+    parseHarvest: parseHarvest,
     fetchLeague: fetchLeague,
     fetchTeams: fetchTeams,
+    rememberTeams: rememberTeams,
     normalizeEvent: normalizeEvent,
     statusText: statusText
   };
